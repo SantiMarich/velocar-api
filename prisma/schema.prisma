@@ -1,0 +1,104 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  customer
+  employee
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  CANCELED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+model User {
+  id            String        @id @default(uuid())
+  email         String        @unique
+  passwordHash  String
+  fullName      String
+  role          Role
+  createdAt     DateTime      @default(now())
+  reservations  Reservation[]
+  discounts     Discount[]
+}
+
+model Branch {
+  id            String        @id @default(uuid())
+  name          String
+  address       String
+  inventory     Inventory[]
+  reservations  Reservation[]
+}
+
+model CarModel {
+  id            String        @id @default(uuid())
+  brand         String
+  model         String
+  year          Int
+  seats         Int?
+  transmission  String?
+  fuel          String?
+  dailyRate     Decimal       @db.Decimal(10,2)
+  inventory     Inventory[]
+  reservations  Reservation[]
+}
+
+model Inventory {
+  id          String   @id @default(uuid())
+  branch      Branch   @relation(fields: [branchId], references: [id])
+  branchId    String
+  carModel    CarModel @relation(fields: [carModelId], references: [id])
+  carModelId  String
+  quantity    Int
+
+  @@unique([branchId, carModelId]) // Impide duplicar stock del mismo modelo en la misma sucursal
+}
+
+model Reservation {
+  id           String             @id @default(uuid())
+  customer     User               @relation(fields: [customerId], references: [id])
+  customerId   String
+  branch       Branch             @relation(fields: [branchId], references: [id])
+  branchId     String
+  carModel     CarModel           @relation(fields: [carModelId], references: [id])
+  carModelId   String
+  startDate    DateTime
+  endDate      DateTime
+  status       ReservationStatus  @default(PENDING)
+  dailyRateAtBooking Decimal      @db.Decimal(10,2)
+  days         Int
+  subtotal     Decimal            @db.Decimal(10,2)
+  discount     Discount?          @relation(fields: [discountId], references: [id])
+  discountId   String?
+  discountAmount Decimal          @db.Decimal(10,2) @default(0)
+  total        Decimal            @db.Decimal(10,2)
+  createdAt    DateTime           @default(now())
+
+  // Índice que acelera búsqueda de solapamientos y listados por sucursal/modelo/estado
+  @@index([branchId, carModelId, startDate, endDate, status])
+}
+
+model Discount {
+  id          String       @id @default(uuid())
+  customer    User         @relation(fields: [customerId], references: [id])
+  customerId  String
+  name        String
+  type        DiscountType
+  value       Decimal      @db.Decimal(10,2)
+  startsAt    DateTime
+  endsAt      DateTime
+  active      Boolean      @default(true)
+  reservations Reservation[]
+}
